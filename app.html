@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cross-Check</title>
+<meta name="description" content="Drop in an Excel file and see which cells are probably wrong. The file never leaves your browser.">
+<meta property="og:title" content="Cross-Check">
+<meta property="og:description" content="Drop in an Excel file and see which cells are probably wrong. The file never leaves your browser.">
+<meta property="og:image" content="https://jvaughan007.github.io/cross-check/img/share.jpg">
+<meta property="og:url" content="https://jvaughan007.github.io/cross-check/app.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d1d1f'/%3E%3Crect x='7' y='11' width='18' height='10' rx='3' fill='%23e0101f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: an inspection bench. Summary figures on top, the list of flagged cells on the left, the flagged cell shown in its own patch of spreadsheet on the right. */
+:root{
+  --bg:#F5F5F7; --surface:#FFFFFF; --sunk:#EFEFF2; --ink:#1D1D1F; --muted:#65656B; --line:#DDDDE1;
+  --accent:#1D1D1F; --accent-ink:#FFFFFF; --accent-soft:#ECECF0;
+  --good:#1B7A43; --good-soft:#DFF3E6; --warn:#8A5200; --warn-soft:#FBEBCB; --crit:#D70F1F; --crit-soft:#FFE3E4;
+  --display:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,system-ui,sans-serif;
+  --body:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#000000; --surface:#1C1C1E; --sunk:#29292C; --ink:#F5F5F7; --muted:#A1A1A8; --line:#3A3A3E;
+  --accent:#F5F5F7; --accent-ink:#1D1D1F; --accent-soft:#333337;
+  --good:#5FD38A; --good-soft:#15331F; --warn:#F0BC62; --warn-soft:#3B2B0D; --crit:#FF6B70; --crit-soft:#4A1519; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#000000; --surface:#1C1C1E; --sunk:#29292C; --ink:#F5F5F7; --muted:#A1A1A8; --line:#3A3A3E;
+  --accent:#F5F5F7; --accent-ink:#1D1D1F; --accent-soft:#333337;
+  --good:#5FD38A; --good-soft:#15331F; --warn:#F0BC62; --warn-soft:#3B2B0D; --crit:#FF6B70; --crit-soft:#4A1519; color-scheme:dark }
+
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--body)}
+.wrap{max-width:1240px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:20px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:32px;font-weight:700;letter-spacing:-.025em} h2{font-size:18px;font-weight:700} h3{font-size:16px;font-weight:700}
+p{margin:0}
+.muted{color:var(--muted)}
+.label{font-size:11.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+button,input{font:inherit;color:inherit}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:9px 18px;font-weight:500;cursor:pointer;display:inline-block}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.small{padding:5px 10px;font-size:13px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+.top .tag{max-width:62ch}
+.drop{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;border:1.5px dashed var(--muted);border-radius:8px;padding:10px 14px;background:var(--surface)}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.chip{font-size:12.5px;color:var(--muted);border:1px dashed var(--muted);border-radius:999px;padding:3px 10px}
+.notice{font-size:13.5px;padding:8px 12px;border-radius:6px;background:var(--sunk)}
+.notice.err{background:var(--crit-soft);color:var(--crit)}
+
+.figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.fig{padding:14px 16px;border-left:1px solid var(--line);min-width:0}
+.fig:first-child{border-left:0}
+.fig .v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:24px;font-weight:500;margin-top:2px}
+.fig .s{font-size:13px;color:var(--muted)}
+.fig.wrong .v{color:var(--crit)} .fig.check .v{color:var(--warn)}
+
+.shelf{display:flex;flex-direction:column}
+.shelf .row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 16px;border-top:1px solid var(--line)}
+.shelf .row:first-child{border-top:0}
+.shelf .nm{font-weight:600;flex:1 1 200px;overflow-wrap:anywhere}
+.shelf .nm span{display:block;font-weight:400;font-size:13px;color:var(--muted)}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.changes{padding:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px 28px}
+.changes h3{font-size:14px;margin-bottom:6px;display:flex;gap:8px;align-items:baseline}
+.changes ul{list-style:none;margin:0;padding:0;font-size:13.5px;display:flex;flex-direction:column;gap:7px}
+.changes li code{font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere}
+.changes li b{font-family:var(--mono);font-weight:500}
+.changes .old{color:var(--muted);text-decoration:line-through}
+.changes .new{color:var(--crit)}
+.changes button{all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line)}
+.changes button:focus-visible{outline:2px solid var(--accent)}
+.bench{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr);gap:20px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-width:0}
+.panel-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.filters{display:flex;flex-wrap:wrap;gap:6px}
+.filters button{border:1px solid var(--line);background:transparent;border-radius:999px;padding:3px 11px;font-size:13px;cursor:pointer}
+.filters button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sheetname{padding:8px 16px;background:var(--sunk);border-bottom:1px solid var(--line);font-size:12.5px;font-weight:600;letter-spacing:.04em}
+.item{min-height:44px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:baseline;width:100%;text-align:left;padding:11px 16px 11px 13px;background:transparent;border:0;border-bottom:1px solid var(--line);cursor:pointer}
+.item:hover{background:var(--sunk)}
+.item[aria-current="true"]{background:var(--accent-soft)}
+.item .addr{font-family:var(--mono);font-weight:500;min-width:3.2em}
+.item .t{font-weight:600;overflow-wrap:anywhere}
+.item .sub{grid-column:2;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--muted)}
+.item.aside .t{font-weight:400;text-decoration:line-through;color:var(--muted)}
+.pill{display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:1px 7px;white-space:nowrap}
+.pill.wrong{background:var(--crit-soft);color:var(--crit)}
+.pill.check{background:var(--warn-soft);color:var(--warn)}
+.pill.tidy{background:var(--sunk);color:var(--muted)}
+.item .cash{font-weight:600;color:var(--ink)}
+.effect{border-radius:10px;padding:14px 16px;background:var(--sunk);display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline}
+.effect b{font-size:26px;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.effect span{color:var(--muted);font-size:14px;flex:1 1 220px}
+.fixbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:14px 16px;border-top:1px solid var(--line)}
+.fixbar p{flex:1 1 200px;font-size:13.5px;color:var(--muted)}.fixbar p b{color:var(--ink);font-weight:600}
+.btn[disabled]{opacity:.45;cursor:default}
+.empty{padding:22px 16px;color:var(--muted)}
+
+.detail .body{padding:16px;display:flex;flex-direction:column;gap:16px}
+.d-head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.d-head .where{font-family:var(--mono);font-size:13.5px;color:var(--muted)}
+.prose{max-width:66ch;display:flex;flex-direction:column;gap:8px}
+.cmp{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;align-items:baseline;border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.cmp code{font-family:var(--mono);font-size:13.5px;overflow-wrap:anywhere}
+.cmp .is{color:var(--crit)} .cmp .should{color:var(--good)}
+.impact{font-family:var(--mono);font-size:13.5px;background:var(--crit-soft);color:var(--crit);border-radius:6px;padding:8px 12px}
+.fix{background:var(--good-soft);border-radius:8px;padding:10px 12px}
+.fix code,.prose code{font-family:var(--mono);font-size:13px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.toast{font-size:13.5px;color:var(--good);font-weight:500}
+
+/* the patch of spreadsheet around the flagged cell */
+.gridwrap{overflow-x:auto;border:1px solid var(--line);border-radius:6px}
+table.grid{border-collapse:collapse;font-size:13px;width:100%}
+.grid th,.grid td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top;min-width:92px;max-width:210px}
+.grid th{background:var(--sunk);font-family:var(--mono);font-weight:500;font-size:12px;color:var(--muted);text-align:center;min-width:0}
+.grid th.rn{width:38px}
+.grid td .val{font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid td.n .val{text-align:right}
+.grid td .fx{font-family:var(--mono);font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grid td.hdr{font-weight:600;background:var(--sunk)}
+.grid td.rel{background:var(--warn-soft)}
+.grid td.focus{background:var(--crit-soft);box-shadow:inset 0 0 0 2px var(--crit)}
+.grid tr.gap td{border:0;padding:0;height:6px;background:var(--bg)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--muted)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:5px}
+.key .kf{background:var(--crit-soft);box-shadow:inset 0 0 0 2px var(--crit)} .key .kr{background:var(--warn-soft)}
+
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.how div{padding:14px 16px;border-left:1px solid var(--line);min-width:0}
+.how div:first-child{border-left:0}
+.how p{font-size:14px;color:var(--muted);margin-top:4px}
+footer{font-size:13px;color:var(--muted);max-width:84ch}
+
+@media (max-width:940px){
+  .bench{grid-template-columns:minmax(0,1fr)}
+  .figures{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fig:nth-child(3){border-left:0} .fig:nth-child(n+3){border-top:1px solid var(--line)}
+  .how{grid-template-columns:minmax(0,1fr)} .how div{border-left:0;border-top:1px solid var(--line)} .how div:first-child{border-top:0}
+}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="top">
+    <div class="tag">
+      <h1><a href="index.html" style="color:inherit;text-decoration:none">Cross-Check</a></h1>
+      <p class="muted">Finds the cells in your spreadsheet that are probably wrong, shows you why, and tells you the fix. Nothing leaves your computer.</p>
+    </div>
+    <div class="drop" id="drop">
+      <label class="btn primary small" for="file">Check a spreadsheet</label>
+      <input id="file" type="file" accept=".xlsx,.xlsm,.xls,.ods" hidden>
+      <span class="chip" id="sourceChip">Example workbook, not real data</span>
+      <button class="btn small" id="backSample" type="button" hidden>Back to example</button>
+    </div>
+  </header>
+  <div id="notice" hidden></div>
+
+  <section class="panel" aria-label="Watched workbooks">
+    <div class="panel-h"><h2>Watched workbooks</h2><span class="actions"><span class="toast" id="watchToast" hidden></span><button class="btn small primary" id="watchBtn" type="button">Watch this workbook</button><button class="btn small" id="nextWeek" type="button">Load the example a week later</button></span></div>
+    <div class="shelf" id="shelf"></div>
+  </section>
+  <section class="panel" id="changesPanel" aria-live="polite" hidden>
+    <div class="panel-h"><h2 id="changesTitle">Since the last check</h2><button class="btn small" id="saveCheck" type="button">Keep this as the new baseline</button></div>
+    <div class="changes" id="changes"></div>
+  </section>
+
+  <section class="figures" id="figures" aria-label="Summary"></section>
+
+  <section class="bench">
+    <div class="panel">
+      <div class="panel-h">
+        <h2>Flagged cells</h2>
+        <div class="filters" role="group" aria-label="Filter findings">
+          <button type="button" data-filter="open" aria-pressed="true">Open</button>
+          <button type="button" data-filter="wrong" aria-pressed="false">Likely wrong</button>
+          <button type="button" data-filter="aside" aria-pressed="false">Set aside</button>
+        </div>
+      </div>
+      <div id="list"></div>
+      <div class="fixbar"><p id="fixNote"></p><button class="btn small primary" id="saveFixed" type="button" disabled>Save a corrected copy</button><button class="btn small" id="copyList" type="button">Copy the fix list</button><span class="toast" id="copyToast" hidden></span></div>
+    </div>
+    <div class="panel detail" id="detail" aria-live="polite"></div>
+  </section>
+
+  <section class="how" aria-label="What it checks">
+    <div><h3>Broken patterns</h3><p>A typed number sitting where a formula belongs, or one formula in a column that reads different cells than its neighbors.</p></div>
+    <div><h3>Totals that miss things</h3><p>A SUM that stops before the last rows, numbers stored as text that totals skip, and error cells that poison everything downstream.</p></div>
+    <div><h3>Records that collide</h3><p>The same SKU, job number or invoice number entered twice, and rates typed into every formula instead of one cell.</p></div>
+  </section>
+
+  <footer>
+    The dollar amounts come from recalculating your workbook with the fix in place. They only show when the calculator first reproduces the numbers already in your file. Works on the Excel file you already use. From Google Sheets, use File, Download, Microsoft Excel. The file is read inside this page and is never uploaded. Watching keeps a list of the formulas in this browser on this device, so clearing the browser clears it too. Everything flagged is a strong suspicion, not a verdict. It cannot catch a formula that is consistently wrong everywhere, so a clean result is not proof the numbers are right.
+  </footer>
+</div>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="engine.js"></script>
+<script src="fixer.js"></script>
+<script>
+(function(){
+"use strict";
+var U=XLSX.utils,CC=CrossCheck,CF=CrossFix,A=CC.A,COL=CC.COL,kind=CC.kind,disp=CC.disp,shape=CC.shape,AGG=CC.AGG,nfmt=CC.nfmt;
+var audit=function(wb){return CC.trace(wb,CC.audit(wb))};
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+var $=function(id){return document.getElementById(id)};
+
+/* ---------- watching: a fingerprint of every formula, compared at the next check ---------- */
+/* a cell is known by its row's first label and its column heading, so inserting a row does not look like a change */
+function fingerprint(wb,res){
+  var cells={},n=0;
+  Object.keys(res.views).forEach(function(name){
+    var v=res.views[name],ws=v.ws,seen={};
+    for(var r=v.hr+1;r<=v.rg.e.r;r++){
+      var key=null,c,cell,k;
+      for(c=v.rg.s.c;c<=v.rg.e.c&&key===null;c++){cell=ws[A(r,c)];if(kind(cell)==="text")key=String(cell.v).trim()}
+      if(key===null)key="row "+(r+1);
+      seen[key]=(seen[key]||0)+1;if(seen[key]>1)key+=" #"+seen[key];
+      for(c=v.rg.s.c;c<=v.rg.e.c;c++){
+        cell=ws[A(r,c)];k=kind(cell);if(k!=="formula"&&k!=="num")continue;
+        if(++n>30000)return cells;
+        var h=ws[A(v.hr,c)],col=h&&kind(h)==="text"?String(h.v).trim():COL(c);
+        cells[name+"|"+key+"|"+col]=k==="formula"?{a:A(r,c),f:cell.f,s:shape(cell.f,r,c)}:{a:A(r,c),v:cell.v};
+      }
+    }
+  });
+  return cells;
+}
+function snapshot(wb,res,name,at){
+  var cells=fingerprint(wb,res),keep={};
+  Object.keys(cells).forEach(function(k){if(cells[k].f)keep[k]=cells[k]});
+  return {name:name,at:at,open:res.findings.map(function(f){return {k:findingKey(res,f),t:f.title,a:f.sheet+"!"+f.addr,s:f.sev}}),cells:keep};
+}
+function findingKey(res,f){
+  var v=res.views[f.sheet],row="row "+(f.r+1);
+  for(var c=v.rg.s.c;c<=v.rg.e.c;c++){var cl=v.ws[A(f.r,c)];if(kind(cl)==="text"){row=String(cl.v).trim();break}}
+  return f.sheet+"|"+row+"|"+COL(f.c)+"|"+f.type;
+}
+function compare(old,wb,res){
+  var now=fingerprint(wb,res),d={typed:[],changed:[],fixed:[],fresh:[]};
+  Object.keys(old.cells).forEach(function(k){
+    var o=old.cells[k],n=now[k],p=k.split("|");if(!n)return;
+    var at={sheet:p[0],row:p[1],col:p[2],a:n.a,old:"="+o.f};
+    if(n.f===undefined){at.now=String(n.v);d.typed.push(at)}
+    else if(n.s!==o.s&&!AGG.test(n.f)){at.now="="+n.f;d.changed.push(at)}
+  });
+  var had={},has={};old.open.forEach(function(x){had[x.k]=1});
+  res.findings.forEach(function(f){var k=findingKey(res,f);has[k]=1;if(!had[k])d.fresh.push(f)});
+  d.fixed=old.open.filter(function(x){return !has[x.k]});
+  return d;
+}
+var KEY="crosscheck.watch.v1",mem={};
+function shelfGet(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return mem}}
+function shelfSet(o){mem=o;try{localStorage.setItem(KEY,JSON.stringify(o));return true}catch(e){return false}}
+function when(t){var d=new Date(t);return d.toLocaleDateString("en-US",{month:"short",day:"numeric"})+" at "+d.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}
+
+/* ---------- example workbook ---------- */
+function exampleWorkbook(later){
+  var wb=U.book_new(),usd='"$"#,##0.00';
+  var N=function(v,z){var c={t:"n",v:v};if(z)c.z=z;return c},F=function(f,v,z){var c={t:"n",v:v,f:f};if(z)c.z=z;return c};
+  var jobs=[["J-3101","Harborview Dental",18,65,940],["J-3102","Brightline Property",42,65,2310],["J-3103","Okafor & Reyes Law",9,65,275],["J-3104","Delgado Auto Body",31,72,1880],["J-3105","Coastal Bend Catering",14,65,620],["J-3106","Marrow Street Fitness",22,65,1105],["J-3107","Tidewater Veterinary",27,72,1490],["J-3108","Lindqvist Architects",55,72,4200],["J-3109","Pelican Print Shop",12,65,385],["J-3110","Gulfway Logistics",64,72,5150],["J-3111","Harborview Dental",16,65,730],["J-3112","Brightline Property",38,65,1975]];
+  var rows=[["Job #","Customer","Labor hrs","Rate","Labor cost","Materials","Markup","Job total"]],E=[],H=[];
+  jobs.forEach(function(j,i){var n=i+2,e=n===7?1250:j[2]*j[3],g=j[4]*.15,h=(n===10?E[i-1]:e)+j[4]+g;E.push(e);H.push(h);
+    rows.push([j[0],j[1],N(j[2]),N(j[3],usd),n===7?N(1250,usd):F("C"+n+"*D"+n,e,usd),N(j[4],usd),F("F"+n+"*0.15",g,usd),F((n===10?"E9":"E"+n)+"+F"+n+"+G"+n,h,usd)])});
+  var sum=function(a){return a.reduce(function(s,x){return s+x},0)};
+  rows.push([]);
+  rows.push([null,"Total",null,null,F("SUM(E2:E13)",sum(E),usd),F("SUM(F2:F13)",sum(jobs.map(function(j){return j[4]})),usd),F("SUM(G2:G13)",sum(jobs.map(function(j){return j[4]*.15})),usd),F("SUM(H2:H11)",sum(H.slice(0,10)),usd)]);
+  U.book_append_sheet(wb,U.aoa_to_sheet(rows),"Job costing");
+
+  var inv=[["NS-1001","Copper fitting 1/2 in",240,12,1.85],["NS-1017","PVC elbow 3/4 in",410,20,.62],["NS-1023","Flex connector 18 in",58,3,7.4],["NS-1042","Shutoff valve 3/4 in",73,4,9.15],["NS-1058","Thread seal tape",190,9,1.1],["NS-1066","Drain trap kit",34,2,12.75],["NS-1071","Supply line 12 in","36",3,4.95],["NS-1085","Wax ring",88,5,3.2],["NS-1093","Hose bibb",41,2,8.6],["NS-1042","Shutoff valve 1/2 in",19,1,9.15],["NS-1110","Pipe insulation 6 ft",120,0,2.9],["NS-1124","Compression nut",300,15,.48],["NS-1131","Solder flux 4 oz",27,1,6.3],["NS-1140","Cleanout plug",65,3,2.25]];
+  rows=[["SKU","Item","On hand","Daily use","Unit cost","Stock value","Days of stock left"]];var onhand=0,sv=0;
+  inv.forEach(function(x,i){var n=i+2,q=+x[2],val=q*x[4];if(typeof x[2]==="number")onhand+=q;sv+=val;
+    rows.push([x[0],x[1],typeof x[2]==="number"?N(x[2]):{t:"s",v:x[2]},N(x[3]),N(x[4],usd),F("C"+n+"*E"+n,val,usd),x[3]===0?{t:"e",v:7,w:"#DIV/0!",f:"C"+n+"/D"+n}:F("C"+n+"/D"+n,q/x[3],"0.0")])});
+  rows.push([]);rows.push([null,"Total",F("SUM(C2:C15)",onhand),null,null,F("SUM(F2:F15)",sv,usd)]);
+  U.book_append_sheet(wb,U.aoa_to_sheet(rows),"Inventory");
+
+  var crew=[["Alvarez",8,8,8,8,8,null,null,24],["Baptiste",9,8,10,8,9,null,null,22],["Chen",8,8,8,8,6,null,null,26],["Dalton",8,9,8,9,8,6,null,24],["Ellison",8,8,8,8,8,null,null,21],["Farouk",10,10,10,10,null,null,null,28],["Greene",8,8,9,9,8,4,null,22],["Huang",8,8,8,8,8,null,null,23]];
+  rows=[["Employee","Mon","Tue","Wed","Thu","Fri","Sat","Sun","Total hrs","Overtime","Pay","Rate"]];
+  crew.forEach(function(p,i){var n=i+2,days=p.slice(1,8),tot=n===5?sum(days.slice(0,5)):n===8?40:sum(days.map(function(d){return d||0})),ot=Math.max(0,tot-40),rate=p[8];
+    rows.push([p[0]].concat(days.map(function(d){return d===null?null:N(d)}),[n===8?N(40):F(n===5?"SUM(B5:F5)":"SUM(B"+n+":H"+n+")",tot),F("MAX(0,I"+n+"-40)",ot),F("(I"+n+"-J"+n+")*L"+n+"+J"+n+"*L"+n+"*1.5",(tot-ot)*rate+ot*rate*1.5,usd),N(rate,usd)]))});
+  U.book_append_sheet(wb,U.aoa_to_sheet(rows),"Weekly hours");
+  if(later){
+    /* a week on: three problems were fixed, one job was added, and somebody typed over two more formulas */
+    var jc=wb.Sheets["Job costing"],wh=wb.Sheets["Weekly hours"],iv=wb.Sheets.Inventory;
+    jc.E7=F("C7*D7",22*65,usd);jc.H7=F("E7+F7+G7",22*65+1105*1.15,usd);
+    wh.I5=F("SUM(B5:H5)",48);wh.J5=F("MAX(0,I5-40)",8);wh.K5=F("(I5-J5)*L5+J5*L5*1.5",40*24+8*24*1.5,usd);
+    iv.C8=N(36);iv.C17=F("SUM(C2:C15)",onhand+36);
+    jc.G5=N(200,usd);
+    jc.H5=F("E5+F5+G5",4312,usd);jc.E15.v+=180;jc.G15.v-=82;jc.H15.v+=98;iv.F17.v-=2.6;
+    iv.F10=N(350,usd);
+  }
+  exampleWorkbook.bytes=new Uint8Array(XLSX.write(wb,{type:"array",bookType:"xlsx"}));
+  return XLSX.read(exampleWorkbook.bytes,{type:"array",cellFormula:true,cellNF:true,cellText:true});
+}
+
+/* ---------- screen ---------- */
+var AKEY="crosscheck.aside.v1",amem={};
+/* a cell set aside stays set aside next time, unless what is in it changes */
+function asideAll(){try{return JSON.parse(localStorage.getItem(AKEY))||{}}catch(e){return amem}}
+function asideKey(f){return findingKey(S.result,f)+"|"+(f.actual||"")}
+function asideGet(){var a=asideAll()[S.name]||{},o={};S.result.findings.forEach(function(f){if(a[asideKey(f)])o[f.id]=1});return o}
+function asidePut(){var all=asideAll(),mine={};S.result.findings.forEach(function(f){if(S.aside[f.id])mine[asideKey(f)]=1});all[S.name]=mine;amem=all;try{localStorage.setItem(AKEY,JSON.stringify(all))}catch(e){}}
+function cash(e){return e.money?CC.money(Math.abs(e.delta)):nfmt(Math.abs(e.delta))}
+var S={result:null,selected:null,filter:"open",aside:{},name:"Example workbook.xlsx"};
+function load(wb,name,own){if(own)S.bytes=exampleWorkbook.bytes;S.result=audit(wb);S.wb=wb;S.name=name;var prev=shelfGet()[name];S.diff=prev?compare(prev,wb,S.result):null;S.prev=prev||null;S.aside=asideGet();S.fix={};S.filter="open";var f=S.result.findings[0];S.selected=f?f.id:null;
+  document.querySelectorAll("[data-filter]").forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-filter")==="open")});render()}
+function open(){return S.result.findings.filter(function(f){return !S.aside[f.id]})}
+var SEV={wrong:"Likely wrong",check:"Check this",tidy:"Tidy up"};
+
+function renderFigures(){
+  var st=S.result.stats,o=open(),w=o.filter(function(f){return f.sev==="wrong"}).length;
+  $("figures").innerHTML=
+   '<div class="fig"><div class="label">Cells read</div><div class="v">'+st.cells.toLocaleString()+'</div><div class="s">'+st.sheets+(st.sheets===1?" sheet":" sheets")+'</div></div>'
+  +'<div class="fig"><div class="label">Formulas checked</div><div class="v">'+st.formulas.toLocaleString()+'</div><div class="s">Each compared with its neighbors</div></div>'
+  +'<div class="fig wrong"><div class="label">Likely wrong</div><div class="v">'+w+'</div><div class="s">Cells probably showing a bad number</div></div>'
+  +'<div class="fig check"><div class="label">Worth a look</div><div class="v">'+(o.length-w)+'</div><div class="s">Duplicates and cleanup</div></div>';
+}
+function renderList(){
+  var all=S.result.findings,list=S.filter==="aside"?all.filter(function(f){return S.aside[f.id]}):open();
+  if(S.filter==="wrong")list=list.filter(function(f){return f.sev==="wrong"});
+  if(!list.length){$("list").innerHTML='<div class="empty">'+(S.filter==="aside"?"Nothing set aside.":all.length?"Nothing left in this view.":"No flagged cells. It found no broken patterns, short totals, text numbers, error cells or duplicate IDs. That is not proof every number is right.")+'</div>';return}
+  var h="",group=null,GROUP={wrong:"Likely wrong, biggest effect first",check:"Check these",tidy:"Tidy up"};
+  list.forEach(function(f){
+    if(f.sev!==group){group=f.sev;h+='<div class="sheetname">'+GROUP[f.sev]+'</div>'}
+    h+='<button type="button" class="item'+(S.aside[f.id]?" aside":"")+'" data-id="'+esc(f.id)+'" aria-current="'+(S.selected===f.id)+'"><span class="addr">'+f.addr+'</span><span class="t">'+esc(f.title)+'</span><span class="sub"><span>'+esc(f.sheet)+'</span>'+(f.effect?'<span class="cash">'+(f.effect.money?"moves "+cash(f.effect):"off by "+cash(f.effect))+'</span>':"")+(S.fix[f.id]?'<span class="pill good">Fix approved</span>':"")+'</span></button>';
+  });
+  $("list").innerHTML=h;
+}
+function renderFix(){
+  var n=S.result.findings.filter(function(f){return S.fix[f.id]&&!S.aside[f.id]}).length,ok=S.bytes&&CF.canFix(S.name);
+  $("saveFixed").disabled=!n||!ok;$("saveFixed").hidden=!!S.noSave;
+  $("fixNote").innerHTML=S.noSave?"Copy the fix list to work through it in Excel.":!ok?"To get a corrected copy, save the workbook as .xlsx and check it again.":n?"<b>"+plural(n,"fix")+" approved.</b> The original is not changed.":"Approve fixes one by one, then save a corrected copy. The original is not changed.";
+}
+function gridFor(f){
+  var v=S.result.views[f.sheet],ws=v.ws,rg=v.rg,pts=[{r:f.r,c:f.c}].concat((f.related||[]).map(function(a){return U.decode_cell(a)}));
+  var r0=Math.min.apply(null,pts.map(function(p){return p.r})),r1=Math.max.apply(null,pts.map(function(p){return p.r})),c0=Math.min.apply(null,pts.map(function(p){return p.c})),c1=Math.max.apply(null,pts.map(function(p){return p.c}));
+  r0=Math.max(v.hr+1,r0-2);r1=Math.min(rg.e.r,r1+2);
+  if(r1-r0>9){r0=Math.max(v.hr+1,f.r-6);r1=Math.min(rg.e.r,r0+9)}
+  c0=Math.max(rg.s.c,c0-2);c1=Math.min(rg.e.c,c1+1);
+  while(c1-c0<4&&(c0>rg.s.c||c1<rg.e.c)){if(c0>rg.s.c)c0--;if(c1-c0<4&&c1<rg.e.c)c1++}
+  if(c1-c0>6){c0=Math.max(rg.s.c,f.c-4);c1=Math.min(rg.e.c,c0+6)}
+  var rel={};(f.related||[]).forEach(function(a){rel[a]=1});
+  var h='<table class="grid"><thead><tr><th class="rn"></th>';
+  for(var c=c0;c<=c1;c++)h+='<th>'+COL(c)+'</th>';h+='</tr></thead><tbody>';
+  var row=function(r,isHdr){
+    h+='<tr><th class="rn">'+(r+1)+'</th>';
+    for(var c=c0;c<=c1;c++){var a=A(r,c),cell=ws[a],k=kind(cell),cls=[];
+      if(isHdr)cls.push("hdr");if(k==="num"||(k==="formula"&&typeof cell.v==="number"))cls.push("n");
+      if(r===f.r&&c===f.c)cls.push("focus");else if(rel[a])cls.push("rel");
+      h+='<td class="'+cls.join(" ")+'"><div class="val">'+(esc(disp(cell))||"&nbsp;")+'</div>'+(cell&&cell.f?'<div class="fx" title="='+esc(cell.f)+'">='+esc(cell.f)+'</div>':'')+'</td>'}
+    h+='</tr>'};
+  row(v.hr,true);
+  if(r0>v.hr+1)h+='<tr class="gap"><td colspan="'+(c1-c0+2)+'"></td></tr>';
+  for(var r=r0;r<=r1;r++)row(r,false);
+  return h+'</tbody></table>';
+}
+function renderDetail(){
+  var f=S.result.findings.filter(function(x){return x.id===S.selected})[0];
+  if(!f){$("detail").innerHTML='<div class="empty">Pick a flagged cell to see it in the sheet.</div>';return}
+  var h='<div class="panel-h"><h2>'+esc(f.title)+'</h2><span class="pill '+f.sev+'">'+SEV[f.sev]+'</span></div><div class="body">';
+  h+='<div class="d-head"><span class="where">'+esc(f.sheet)+' ! '+f.addr+'</span></div>';
+  h+='<div class="gridwrap">'+gridFor(f)+'</div><div class="key"><span><i class="kf"></i>The flagged cell</span>'+((f.related||[]).length?'<span><i class="kr"></i>Cells it was compared with</span>':'')+'<span>Small grey text is the formula behind a cell</span></div>';
+  h+='<div class="prose">'+f.what.map(function(p){return '<p>'+esc(p)+'</p>'}).join("")+'</div>';
+  if(f.effect){var e=f.effect,same=e.sheet===f.sheet&&e.addr===f.addr,up=e.delta>0;
+    h+='<div class="effect"><b>'+cash(e)+'</b><span>'+(e.label?esc(e.label):"The result")+(same?" is ":", in "+esc(e.sheet)+" "+e.addr+", is ")+'too '+(up?"low":"high")+' by this much. It shows '+(e.money?CC.money(e.from):nfmt(e.from))+' and would become '+(e.money?CC.money(e.to):nfmt(e.to))+'.</span></div>'}
+  else if(f.impact)h+='<div class="impact">'+esc(f.impact)+'</div>';
+  if(f.actual||f.expected){h+='<div class="cmp">';if(f.actual)h+='<span class="label">It has</span><code class="is">'+esc(f.actual)+'</code>';if(f.expected)h+='<span class="label">Expected</span><code class="should">'+esc(f.expected)+'</code>';h+='</div>'}
+  h+='<div class="fix"><div class="label" style="margin-bottom:2px">The fix</div>'+esc(f.fix)+'</div>';
+  var can=CF.edits(f).length&&S.bytes&&CF.canFix(S.name)&&!S.noSave;
+  h+='<div class="actions">'+(can?'<button class="btn'+(S.fix[f.id]?'':' primary')+'" type="button" data-act="fix">'+(S.fix[f.id]?"Undo approval":f.also&&f.also.length?"Approve this fix in "+(f.also.length+1)+" cells":"Approve this fix")+'</button>':'')+(f.expected?'<button class="btn'+(can?'':' primary')+'" type="button" data-act="copy">Copy the expected formula</button>':'')+'<button class="btn" type="button" data-act="aside">'+(S.aside[f.id]?"Bring it back":"This is on purpose, set it aside")+'</button><span class="toast" id="toast" hidden></span></div>';
+  h+='</div>';$("detail").innerHTML=h;
+}
+function plural(n,w){return n+" "+w+(n===1?"":/x$/.test(w)?"es":"s")}
+function renderShelf(){
+  var sh=shelfGet(),names=Object.keys(sh).sort(function(a,b){return sh[b].at-sh[a].at});
+  $("watchBtn").hidden=!!sh[S.name];$("nextWeek").hidden=!(S.name==="Example workbook.xlsx"&&sh[S.name]&&!S.later);
+  if(!names.length){$("shelf").innerHTML='<div class="empty">Nothing watched yet. Watch this workbook, and the next time you check it you will see which formulas were typed over or changed.</div>';return}
+  $("shelf").innerHTML=names.map(function(n){
+    var w=sh[n],bad=w.open.filter(function(x){return x.s==="wrong"}).length;
+    return '<div class="row"><div class="nm">'+esc(n)+'<span>Last checked '+esc(when(w.at))+', '+plural(Object.keys(w.cells).length,"formula")+' on file</span></div><span class="pill '+(bad?"wrong":"good")+'">'+(bad?bad+" likely wrong":"Nothing likely wrong")+'</span><button class="btn small" type="button" data-stop="'+esc(n)+'">Stop watching</button></div>'}).join("");
+}
+function renderChanges(){
+  var d=S.diff,P=$("changesPanel");if(!d){P.hidden=true;return}P.hidden=false;
+  $("changesTitle").textContent="Since you checked on "+when(S.prev.at);
+  var li=function(x){return '<li><b>'+esc(x.a)+'</b> '+esc(x.sheet)+', '+esc(x.row)+', '+esc(x.col)+'<br><code class="old">'+esc(x.old)+'</code> <code class="new">'+esc(x.now)+'</code></li>'};
+  var block=function(t,pill,items){return items.length?'<div><h3><span class="pill '+pill+'">'+items.length+'</span>'+t+'</h3><ul>'+items.slice(0,12).join("")+(items.length>12?'<li>and '+(items.length-12)+' more</li>':"")+'</ul></div>':""};
+  var h=block("Formulas replaced by a typed number","wrong",d.typed.map(li))+block("Formulas rewritten","check",d.changed.map(li))
+   +block("New flags","wrong",d.fresh.map(function(f){return '<li><b>'+f.addr+'</b> '+esc(f.sheet)+'<br><button type="button" data-go="'+esc(f.id)+'">'+esc(f.title)+'</button></li>'}))
+   +block("Fixed since then","good",d.fixed.map(function(x){return '<li><b>'+esc(x.a.split("!").pop())+'</b> '+esc(x.a.split("!")[0])+'<br>'+esc(x.t)+'</li>'}));
+  $("changes").innerHTML=h||'<p class="muted">No formula was typed over or rewritten, and the flags are the same.</p>';
+}
+function render(){renderShelf();renderChanges();renderFigures();renderList();renderDetail();renderFix()}
+function keepSnapshot(){var sh=shelfGet();sh[S.name]=snapshot(S.wb,S.result,S.name,Date.now());var ok=shelfSet(sh);S.diff=null;S.prev=sh[S.name];render();$("watchToast").textContent=ok?"Watching":"This browser blocks saving, so it only lasts until you close the page";$("watchToast").hidden=false}
+$("watchBtn").addEventListener("click",keepSnapshot);
+$("saveCheck").addEventListener("click",keepSnapshot);
+$("nextWeek").addEventListener("click",function(){S.later=true;load(exampleWorkbook(true),"Example workbook.xlsx",1)});
+function copy(text,el,ok){var done=function(g){el.textContent=g?ok:"Could not copy. Select the text and copy it yourself.";el.hidden=false};try{navigator.clipboard.writeText(text).then(function(){done(true)},function(){done(false)})}catch(e){done(false)}}
+
+document.addEventListener("click",function(e){
+  var stop=e.target.closest("[data-stop]");
+  if(stop){var sh=shelfGet();delete sh[stop.getAttribute("data-stop")];shelfSet(sh);S.diff=null;$("watchToast").hidden=true;render();return}
+  var go=e.target.closest("[data-go]");
+  if(go){S.selected=go.getAttribute("data-go");S.filter="open";render();$("detail").scrollIntoView({behavior:"smooth",block:"nearest"});return}
+  var it=e.target.closest(".item");
+  if(it){S.selected=it.getAttribute("data-id");renderList();renderDetail();if(window.matchMedia("(max-width:940px)").matches)$("detail").scrollIntoView({behavior:"smooth",block:"start"});return}
+  var fb=e.target.closest("[data-filter]");
+  if(fb){S.filter=fb.getAttribute("data-filter");document.querySelectorAll("[data-filter]").forEach(function(b){b.setAttribute("aria-pressed",b===fb)});renderList();return}
+  var b=e.target.closest("[data-act]");if(!b)return;
+  var f=S.result.findings.filter(function(x){return x.id===S.selected})[0];if(!f)return;
+  if(b.getAttribute("data-act")==="copy")copy(f.expected,$("toast"),"Copied. Paste it into "+f.addr+".");
+  else if(b.getAttribute("data-act")==="fix"){if(S.fix[f.id])delete S.fix[f.id];else{S.fix[f.id]=1;delete S.aside[f.id]}render()}
+  else{if(S.aside[f.id])delete S.aside[f.id];else{S.aside[f.id]=1;delete S.fix[f.id]}asidePut();render()}
+});
+/* the corrected copy is an ordinary browser download */
+var saver={save:function(o){return new Promise(function(ok){
+  var a=document.createElement("a"),u=URL.createObjectURL(o.data);a.href=u;a.download=o.filename;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(u)},60000);ok()})}};
+$("saveFixed").addEventListener("click",function(){
+  var t=$("copyToast"),fs=S.result.findings.filter(function(f){return S.fix[f.id]&&!S.aside[f.id]});if(!fs.length||!saver)return;
+  var out;try{out=CF.apply(S.bytes,fs,S.wb)}catch(err){t.textContent="Could not write the copy: "+err.message;t.hidden=false;return}
+  if(!out.done.length){t.textContent="None of these cells could be changed safely. Use the fix list instead.";t.hidden=false;return}
+  var name=S.name.replace(/(\.xls[xm])$/i," corrected$1"),type=/m$/i.test(name)?"application/vnd.ms-excel.sheet.macroEnabled.12":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  saver.save({filename:name,data:new Blob([out.bytes],{type:type})}).then(function(){t.textContent=plural(out.done.length,"cell")+" corrected."+(out.skipped.length?" Fix by hand: "+out.skipped.map(function(e){return e.sheet+" "+e.addr}).join(", ")+".":"")+" Excel updates the totals when you click Enable Editing.";t.hidden=false},function(){t.textContent="The copy was not saved.";t.hidden=false});
+});
+$("copyList").addEventListener("click",function(){
+  var o=open();if(!o.length){$("copyToast").textContent="Nothing to copy";$("copyToast").hidden=false;return}
+  var txt="Fix list for "+S.name+"\n\n"+o.map(function(f){return "[ ] "+f.sheet+"!"+f.addr+"  "+f.title+"\n    "+f.fix+(f.expected?"\n    Expected: "+f.expected:"")+(f.effect?"\n    Effect: "+(f.effect.label||f.effect.addr)+" moves by "+cash(f.effect):"")}).join("\n\n");
+  copy(txt,$("copyToast"),"Fix list copied");
+});
+
+function readFile(file){
+  var box=$("notice"),rd=new FileReader();
+  rd.onload=function(){
+    try{
+      S.bytes=new Uint8Array(rd.result);var wb=CrossCheck.settle(XLSX.read(S.bytes,{type:"array",cellFormula:true,cellNF:true,cellText:true,sheetStubs:true}));
+      load(wb,file.name);
+      var st=S.result.stats;box.className="notice";
+      var hid=Object.keys(S.aside).length;box.textContent=file.name+": "+plural(S.result.findings.length-hid,"flag")+(hid?" and "+hid+" you set aside before,":"")+" across "+st.sheets+(st.sheets===1?" sheet.":" sheets.")+(st.formulas?"":" This file has no formulas, so only text numbers and duplicates could be checked.")+(st.capped?" Very large sheets were checked up to 20,000 rows and 200 columns.":"");
+      $("sourceChip").textContent=file.name;$("backSample").hidden=false;
+    }catch(err){box.className="notice err";box.textContent="Could not read that file. It needs to be an Excel workbook (.xlsx or .xls). Details: "+err.message}
+    box.hidden=false;
+  };
+  rd.readAsArrayBuffer(file);
+}
+$("file").addEventListener("change",function(){if(this.files[0])readFile(this.files[0]);this.value=""});
+var drop=$("drop");
+["dragenter","dragover"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add("over")})});
+["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("over")})});
+drop.addEventListener("drop",function(e){var f=e.dataTransfer&&e.dataTransfer.files[0];if(f)readFile(f)});
+$("backSample").addEventListener("click",function(){S.later=false;load(exampleWorkbook(),"Example workbook.xlsx",1);$("sourceChip").textContent="Example workbook, not real data";$("notice").hidden=true;this.hidden=true});
+
+window.__cc={audit:audit,S:S,compare:compare,snapshot:snapshot,exampleWorkbook:exampleWorkbook,load:load};
+load(exampleWorkbook(),"Example workbook.xlsx",1);
+})();
+</script>
+
+</body>
+</html>

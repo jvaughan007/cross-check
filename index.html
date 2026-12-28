@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cross-Check</title>
+<meta name="description" content="Finds the wrong cell in your spreadsheet, shows you why, and hands you the fix.">
+<meta property="og:title" content="Cross-Check">
+<meta property="og:description" content="Finds the wrong cell in your spreadsheet, shows you why, and hands you the fix.">
+<meta property="og:image" content="https://jvaughan007.github.io/cross-check/img/share.jpg">
+<meta property="og:url" content="https://jvaughan007.github.io/cross-check/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d1d1f'/%3E%3Crect x='7' y='11' width='18' height='10' rx='3' fill='%23e0101f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* One idea carried throughout: a white ceramic spreadsheet with a single red cell. White ground, black bands, red only ever means "this cell is wrong". */
+:root{color-scheme:light;--ground:#f5f5f7;--white:#fff;--ink:#1d1d1f;--soft:#636369;--black:#000;--night:#1c1c1e;--pale:#f5f5f7;--dim:#a1a1a8;--red:#e0101f;--redlit:#ff5a5f;--ease:cubic-bezier(.22,.8,.24,1);
+--sans:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,"Helvetica Neue",Arial,sans-serif;--mono:"JetBrains Mono",ui-monospace,Menlo,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--ground);color:var(--ink);font:400 17px/1.5 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3,p{margin:0}
+h1,h2{font-weight:700;letter-spacing:-.035em;line-height:1.04;text-wrap:balance}
+h2{font-size:clamp(38px,6.2vw,80px)}
+h3{font-size:clamp(24px,2.5vw,32px);font-weight:600;letter-spacing:-.022em;line-height:1.14;text-wrap:balance}
+img,video{display:block;max-width:100%}
+a{color:inherit}
+.in{max-width:1180px;margin:0 auto;padding-inline:22px}
+.lead{font-size:clamp(19px,1.9vw,24px);line-height:1.42;letter-spacing:-.012em;color:var(--soft);max-width:36em;text-wrap:pretty}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:999px;background:var(--ink);color:#fff;text-decoration:none;font-weight:500;border:0;font:500 17px var(--sans);cursor:pointer;transition:transform .3s var(--ease)}
+.btn:hover{transform:scale(1.035)}
+.btn.line{background:transparent;color:inherit;box-shadow:inset 0 0 0 1.5px currentColor}
+.dark .btn{background:#fff;color:#1d1d1f}.dark .btn.line{background:transparent;color:#fff}
+:focus-visible{outline:3px solid #3a86ff;outline-offset:3px}
+.dark{background:var(--black);color:var(--pale)}.dark .lead{color:var(--dim)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<script>/* phones get a film that plays by itself, so nothing on the page is tied to the finger */if(matchMedia("(max-aspect-ratio:4/5)").matches&&!matchMedia("(prefers-reduced-motion:reduce)").matches)document.documentElement.classList.add("phone")</script>
+</head>
+<body>
+
+<style>
+.nav{position:sticky;top:0;z-index:20;background:rgba(245,245,247,.78);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px)}
+.nav .in{display:flex;align-items:center;gap:28px;min-height:56px}
+.nav b{font-weight:600;font-size:19px;letter-spacing:-.02em;margin-right:auto}
+.nav a{text-decoration:none;font-size:14px;padding:12px 0}
+.nav a:not(.btn):hover{text-decoration:underline;text-underline-offset:4px}
+.nav .btn{min-height:36px;padding:0 16px;font-size:14px}
+@media(max-width:900px){.nav .hide{display:none}}
+@media(max-width:700px){.nav{background:rgba(245,245,247,.96);backdrop-filter:none;-webkit-backdrop-filter:none}}
+</style>
+<nav class="nav" aria-label="Main"><div class="in"><b>Cross-Check</b><a class="hide" href="#film">Film</a><a class="hide" href="#catches">What it catches</a><a class="hide" href="#results">Results</a><a class="hide" href="#watch">Watch</a><a href="#pricing">Pricing</a><a class="btn" href="app.html">Open the app</a></div></nav>
+
+<style>
+.stage{height:520vh;position:relative;margin-top:-56px}
+.pin{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:var(--ground)}
+.pin canvas,.pin .poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pin .poster{object-position:50% 50%}
+.beat{position:absolute;left:0;right:0;top:0;padding:clamp(96px,14vh,150px) 22px 0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:18px;will-change:opacity,transform}
+.beat h1{font-size:clamp(46px,8.6vw,122px)}
+.beat .lead{color:var(--ink)}
+.beat .acts{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:6px}
+.beat.side{top:auto;bottom:0;padding:0 22px clamp(36px,7vh,76px);align-items:flex-start;text-align:left;max-width:1224px;margin:0 auto}
+.beat.side p{background:rgba(255,255,255,.86);backdrop-filter:blur(22px) saturate(170%);-webkit-backdrop-filter:blur(22px) saturate(170%);border-radius:24px;padding:20px 26px;max-width:430px;font-size:clamp(21px,2.1vw,28px);font-weight:600;letter-spacing:-.022em;line-height:1.2;box-shadow:0 18px 50px rgba(20,20,40,.13)}
+.beat.side small{display:block;font-size:17px;font-weight:400;letter-spacing:-.005em;line-height:1.42;color:var(--soft);margin-top:7px}
+.beat code{font-family:var(--mono);font-size:.92em;letter-spacing:-.02em}
+.js .beat:not(.first){opacity:0}
+.open{display:none}
+.phone .stage{height:auto;margin-top:0;padding-bottom:28px}
+.phone .pin{position:relative;height:auto;overflow:hidden}
+.phone .pin canvas,.phone .pin .poster{display:none}
+.phone .beat.first{position:relative;z-index:1;padding:44px 22px 0}
+.phone .open{display:block;width:102.5vw;max-width:none;margin:-6vw 0 0 -1.25vw;aspect-ratio:8/9;object-fit:cover;background:var(--ground)}
+.phone .says3{position:relative;height:190px;margin-top:-34px}
+.phone .beat.side{padding:0 22px;top:0;bottom:auto;will-change:auto;opacity:0;transition:opacity .5s ease}
+.phone .beat.side.on{opacity:1}
+.phone .beat.side p{background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 8px 24px rgba(20,20,40,.09);width:100%;max-width:none}
+.phone .slab img{transform:none;will-change:auto;box-shadow:0 14px 34px -10px rgba(25,25,50,.25)}
+.still .stage{height:auto}.still .pin{position:relative}.still .beat.side{display:none}
+@media(max-width:600px){.beat.side p{max-width:none}}
+</style>
+<header class="stage" id="stage">
+  <div class="pin">
+    <img class="poster" id="poster" src="seq/000.jpg" alt="A spreadsheet made of white ceramic tiles, stretching away into white. Every cell looks right.">
+    <canvas id="cv" aria-hidden="true"></canvas>
+    <div class="beat first" id="b0">
+      <h1>One of these cells is wrong.</h1>
+      <p class="lead">Cross-Check finds it, shows you why, and hands you the fix.</p>
+      <div class="acts"><a class="btn" href="app.html">Check a spreadsheet</a><a class="btn line" href="#film">Watch the film</a></div>
+    </div>
+    <video class="open" id="open" muted playsinline loop preload="auto" aria-hidden="true"></video>
+    <div class="says3"><div class="beat side" id="b1"><p>It reads every formula on every sheet.<small>Each one is compared with its neighbors, because a column of formulas should agree with itself.</small></p></div>
+    <div class="beat side" id="b2"><p>There it is. $1,250.00.<small>Somebody typed a number over a formula. It looks fine, and it will never update again.</small></p></div>
+    <div class="beat side" id="b3"><p>Now it is right. <code>=C7*D7</code><small>You get the exact formula to paste back in. The job was $180 short on labor.</small></p></div></div>
+  </div>
+</header>
+
+<style>
+.film{padding-block:clamp(80px,11vw,150px)}
+.film .in{max-width:1320px}
+.film h2{margin-bottom:clamp(28px,4vw,52px);text-align:center}
+.frame{position:relative;border-radius:clamp(14px,2vw,28px);overflow:hidden;background:var(--night);aspect-ratio:16/9;transform-origin:50% 0}
+.frame video{width:100%;height:100%;object-fit:cover}
+.play{position:absolute;left:50%;top:50%;translate:-50% -50%;width:clamp(72px,8vw,104px);aspect-ratio:1;border-radius:50%;border:0;background:rgba(255,255,255,.9);cursor:pointer;display:grid;place-items:center;box-shadow:0 12px 40px rgba(0,0,0,.25);transition:scale .3s var(--ease)}
+.play:hover{scale:1.07}.play svg{width:36%;margin-left:7%}
+.film .note{color:var(--dim);font-size:15px;text-align:center;margin-top:20px}
+</style>
+<section class="film dark" id="film"><div class="in">
+  <h2>See it catch ten.</h2>
+  <div class="frame" id="frame"><video id="vid" playsinline preload="metadata" poster="img/film-poster.jpg" src="film.mp4"></video><button class="play" id="play" aria-label="Play the demo film with sound"><svg viewBox="0 0 24 28" aria-hidden="true"><path d="M2 1.5v25L23 14z" fill="#1d1d1f"/></svg></button></div>
+  <p class="note">The real app checking its example workbook, in 42 seconds. Sound on.</p>
+</div></section>
+
+<style>
+.case{padding-block:clamp(90px,12vw,170px);background:#fff}
+.case .in{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(32px,6vw,90px);align-items:end}
+.big{font-size:clamp(130px,25vw,330px);font-weight:700;letter-spacing:-.07em;line-height:.78;margin-left:-.05em}
+.big sup{font-size:.42em;vertical-align:.86em;letter-spacing:-.04em;line-height:0}
+.case .says{display:flex;flex-direction:column;gap:22px}
+.case .says p:first-child{font-size:clamp(24px,2.7vw,36px);font-weight:600;letter-spacing:-.025em;line-height:1.18;text-wrap:balance}
+.src{font-size:14px;color:var(--soft)}
+@media(max-width:800px){.case .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="case"><div class="in">
+  <div class="big">77<sup>%</sup></div>
+  <div class="says"><p>of small business owners track at least part of the business in a spreadsheet.</p><p class="lead">24% say they make or catch spreadsheet mistakes often or all the time. Most wrong cells throw no error. They just sit there, looking like the right ones.</p><p class="src">Survey of 1,000 US small business owners by Talker Research for <a href="https://www.xero.com/media-releases/spreadsheet-tax/">Xero</a>, November 2026. Xero sells accounting software.</p></div>
+</div></section>
+
+<style>
+.catch{background:#fff;padding-block:clamp(40px,5vw,70px) clamp(90px,11vw,160px)}
+.catch>.in>h2{max-width:11em;margin-bottom:clamp(32px,5vw,64px)}
+.bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px}
+.card{border-radius:30px;overflow:hidden;background:var(--ground);grid-column:span 6;display:flex;flex-direction:column;position:relative}
+.card .t{padding:32px 34px 0;display:flex;flex-direction:column;gap:9px;position:relative;z-index:1}
+.card .t p{color:var(--soft);max-width:29em;text-wrap:pretty}
+.card .pic{overflow:hidden;margin-top:auto}
+.card img{width:100%;aspect-ratio:4/3;object-fit:cover;transition:scale 1.1s var(--ease)}
+.card:hover img{scale:1.035}
+.card.n{background:#2f2f30;color:var(--pale)}.card.n .t p{color:var(--dim)}
+.words{grid-column:span 6;background:var(--red);color:#fff;border-radius:30px;padding:32px 34px;display:flex;flex-direction:column;gap:9px}
+.words p{max-width:30em}.words .err{font:500 clamp(38px,6vw,76px)/1 var(--mono);letter-spacing:-.06em;margin-bottom:auto;padding-bottom:44px}
+.words.w{background:var(--ink)}
+@media(max-width:800px){.card,.words{grid-column:1/-1;border-radius:24px}.card .t,.words{padding-inline:24px}.words{padding-block:26px}}
+</style>
+<section class="catch" id="catches"><div class="in">
+  <h2>Six ways a spreadsheet goes wrong.</h2>
+  <div class="bento">
+    <article class="card"><div class="t"><h3>Typed over</h3><p>A plain number sitting where a formula belongs. It stops updating and nothing on screen says so.</p></div><div class="pic"><img loading="lazy" decoding="async" src="img/typed.jpg" alt="A column of white cells with formulas, and one red cell knocked out of line with only a typed number"></div></article>
+    <article class="card"><div class="t"><h3>A total that stops short</h3><p>Two jobs added at the bottom, and the SUM never heard about them. $6,620.75 gone from the example.</p></div><div class="pic"><img loading="lazy" decoding="async" src="img/short.jpg" alt="A black rail runs beside a column of cells and stops before the last two, which are red"></div></article>
+    <article class="card n"><div class="t"><h3>Numbers that are not numbers</h3><p>Pasted in as text, so every total looks straight through it.</p></div><div class="pic"><img loading="lazy" decoding="async" src="img/text.jpg" alt="An inventory column where one quantity is made of see-through red glass"></div></article>
+    <article class="card"><div class="t"><h3>The same record twice</h3><p>One SKU on two rows. Totals count it twice and lookups only ever find the first.</p></div><div class="pic"><img loading="lazy" decoding="async" src="img/dupes.jpg" alt="Two red cells with the same SKU, NS-1042, raised out of a field of white cells"></div></article>
+    <article class="words"><div class="err">#DIV/0!</div><h3>Errors that spread</h3><p>One broken cell breaks every total that reads it. You see where it starts and what to do about it.</p></article>
+    <article class="words w"><div class="err">E9 not E10</div><h3>The formula that reads the wrong row</h3><p>The answer looks reasonable, which is why this kind survives for months.</p></article>
+  </div>
+</div></section>
+
+<style>
+.res{background:#fff;padding-block:clamp(20px,3vw,40px) clamp(90px,11vw,160px)}
+.res h2{max-width:12em}
+.res .lead{margin-top:22px}
+.find{margin-top:clamp(36px,5vw,64px);background:var(--red);color:#fff;border-radius:30px;padding:clamp(28px,4vw,52px);display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px clamp(24px,5vw,70px);align-items:end}
+.find .n{font-size:clamp(58px,10.4vw,142px);font-weight:700;letter-spacing:-.06em;line-height:.86}
+.find p{font-size:clamp(18px,1.7vw,21px);line-height:1.42;max-width:28em}
+.bars{margin-top:clamp(40px,5vw,64px);display:grid;gap:26px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 20px;align-items:end}
+.bar span{font-size:clamp(17px,1.6vw,20px);font-weight:500;letter-spacing:-.01em}.bar small{display:block;font-size:14px;font-weight:400;color:var(--soft)}
+.bar b{font-size:clamp(30px,3.6vw,46px);font-weight:700;letter-spacing:-.045em;line-height:1}
+.bar i{grid-column:1/-1;height:18px;border-radius:9px;background:#e9e9ed;overflow:hidden}.bar i::before{content:"";display:block;height:100%;width:var(--w);background:var(--ink);border-radius:9px}
+.bar.lo i::before{background:#a5a5ad}
+.res .src{margin-top:34px;max-width:64em}
+@media(max-width:800px){.find{grid-template-columns:minmax(0,1fr);border-radius:24px}}
+</style>
+<section class="res" id="results"><div class="in">
+  <h2>Tested on 700 real company workbooks.</h2>
+  <p class="lead">Enron&#8217;s internal spreadsheets became public in the investigation. They are messy, busy and written by people in a hurry, so they make a fair exam.</p>
+  <div class="find"><div class="n">$42,048</div><p>Missing from a trading profit and loss total. The SUM stopped one row early. Cross-Check flagged it.</p></div>
+  <div class="bars">
+    <div class="bar"><span>Numbers typed over a formula<small>129 of 135 planted errors caught, in runs of matching formulas</small></span><b>96%</b><i style="--w:96%"></i></div>
+    <div class="bar"><span>Formulas pointing at the wrong row<small>125 of 133 planted errors caught, in runs of matching formulas</small></span><b>94%</b><i style="--w:94%"></i></div>
+    <div class="bar"><span>Totals cut one row short<small>67 of 75 planted errors caught</small></span><b>89%</b><i style="--w:89%"></i></div>
+    <div class="bar"><span>Flags that pointed at something really off<small>21 of 28 &#8220;likely wrong&#8221; flags, checked by hand</small></span><b>75%</b><i style="--w:75%"></i></div>
+    <div class="bar lo"><span>Errors planted in any formula at all<small>180 of 303 caught. A one-of-a-kind formula has no neighbors to disagree with</small></span><b>59%</b><i style="--w:59%"></i></div>
+  </div>
+  <p class="src">Our own test. We sampled 700 files from the <a href="https://github.com/SheetJS/enron_xls">public Enron archive</a>, tuned on half and scored on the other half, using the 161 workbooks there with 20 or more formulas. We graded the flags ourselves.</p>
+</div></section>
+
+<style>
+.look{padding-block:clamp(90px,11vw,160px) clamp(70px,9vw,130px);overflow:clip}
+.look .in{text-align:center;display:flex;flex-direction:column;align-items:center;gap:20px}
+.slab{perspective:1900px;margin-top:clamp(30px,5vw,64px);width:100%}
+.slab img{border-radius:18px;box-shadow:0 1px 0 #fff inset,0 60px 120px -30px rgba(25,25,50,.38),0 18px 40px -12px rgba(25,25,50,.2);transform:rotateX(calc(var(--k,0)*34deg)) rotateZ(calc(var(--k,0)*-7deg)) scale(calc(1 - var(--k,0)*.1));will-change:transform}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;text-align:left;margin-top:clamp(40px,5vw,70px)}
+.three p{color:var(--soft);margin-top:6px}
+@media(max-width:760px){.three{grid-template-columns:minmax(0,1fr);gap:26px}.look .slab img{width:170%;max-width:none;margin-left:-68%}}
+</style>
+<section class="look"><div class="in">
+  <h2>It does not just say something is off.</h2>
+  <p class="lead">It opens the sheet to the exact cell, tells you what gave it away in plain words, and writes the formula that should be there.</p>
+  <div class="slab" data-tilt><img loading="lazy" decoding="async" src="img/app.jpg" alt="The Cross-Check app: ten flagged cells on the left, and on the right cell E7 shown in the sheet with the expected formula"></div>
+  <div class="three"><div><h3>Use the file you have</h3><p>Drop in an Excel workbook. From Google Sheets, download it as Excel first.</p></div><div><h3>See what it costs you</h3><p>It recalculates with the fix in place and shows which total moves, and by how much. The expensive ones come first.</p></div><div><h3>Take a corrected copy</h3><p>Approve the fixes you agree with and save a repaired workbook. Formatting stays put and the original is not touched.</p></div></div>
+</div></section>
+
+<style>
+.watch{padding-block:clamp(90px,12vw,170px);overflow:clip}
+.watch .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,60px);align-items:center}
+.watch .words2{display:flex;flex-direction:column;gap:22px;align-items:flex-start;position:relative;z-index:1}
+.watch .top img{width:128%;max-width:none;margin-right:-28%;-webkit-mask:radial-gradient(closest-side,#000 72%,transparent 100%);mask:radial-gradient(closest-side,#000 72%,transparent 100%)}
+.watch .slab img{box-shadow:0 0 0 1px #333}
+@media(max-width:800px){.watch .top{grid-template-columns:minmax(0,1fr)}.watch .top img{width:120%;margin-inline:-10%}.watch .slab img{width:190%;max-width:none}}
+</style>
+<section class="watch dark" id="watch"><div class="in">
+  <div class="top"><div class="words2"><h2>Then it keeps watch.</h2><p class="lead">Sheets do not break once. They break on a Tuesday, when somebody is in a hurry. Watch a workbook and each new check shows what was typed over, what was rewritten and what got fixed since the last one.</p><a class="btn" href="app.html">Try it on the example</a></div>
+  <img loading="lazy" decoding="async" src="img/watch.jpg" alt="Two copies of the same sheet floating one above the other, with one red cell lifted out of the newer one"></div>
+  <div class="slab" data-tilt><img loading="lazy" decoding="async" src="img/changes.jpg" alt="The app listing what changed since last week: two formulas replaced by typed numbers, two new flags, three problems fixed"></div>
+</div></section>
+
+<style>
+.priv{background:#fff;padding-block:clamp(110px,15vw,220px);text-align:center}
+.priv h2{font-size:clamp(44px,8.4vw,118px)}
+.priv .lead{margin:28px auto 0}
+</style>
+<section class="priv"><div class="in"><h2>Your file stays on your computer.</h2><p class="lead">The checking happens inside your browser. The workbook is never uploaded, there is no AI reading it, and there is no account to make.</p></div></section>
+
+<style>
+.price{padding-block:clamp(90px,11vw,160px)}
+.price h2{text-align:center;margin-bottom:clamp(32px,5vw,60px)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:980px;margin:0 auto}
+.plan{background:#fff;border-radius:30px;padding:36px;display:flex;flex-direction:column;gap:18px}
+.plan .n{font-size:clamp(56px,7vw,84px);font-weight:700;letter-spacing:-.055em;line-height:1}
+.plan .n span{font-size:18px;font-weight:400;letter-spacing:0;color:var(--soft);margin-left:8px}
+.plan ul{margin:0 0 8px;padding:0;list-style:none;display:grid;gap:10px}
+.plan li{padding-left:26px;position:relative}
+.plan li::before{content:"";position:absolute;left:0;top:.42em;width:14px;height:9px;border-radius:3px;background:#d3d3d8}
+.plan .btn{margin-top:auto}
+.plan.k{background:var(--ink);color:#fff}.plan.k .n span{color:var(--dim)}.plan.k li::before{background:var(--red)}.plan.k .btn{background:#fff;color:var(--ink)}
+.price .src{text-align:center;margin-top:26px}
+@media(max-width:700px){.two{grid-template-columns:minmax(0,1fr)}.plan{padding:28px 24px}}
+</style>
+<section class="price" id="pricing"><div class="in">
+  <h2>Check free. Pay to keep watch.</h2>
+  <div class="two">
+    <div class="plan"><h3>Single check</h3><div class="n">$0</div><ul><li>Any Excel workbook, every sheet in it</li><li>All six kinds of error</li><li>The expected formula for each pattern error</li><li>What each error does to your totals</li><li>A corrected copy with the fixes you approve</li></ul><a class="btn" href="app.html">Check a spreadsheet</a></div>
+    <div class="plan k"><h3>Watch</h3><div class="n">$9<span>a month</span></div><ul><li>Everything in a single check</li><li>Your key workbooks on one shelf</li><li>What was typed over since the last check</li><li>What got fixed, so you can see it hold</li></ul><a class="btn" href="app.html">Use it free for now</a></div>
+  </div>
+  <p class="src">Proposed launch pricing. Checkout is not connected yet, so Watch is open to everyone until it is.</p>
+</div></section>
+
+<style>
+.straight{background:#fff;padding-block:clamp(80px,10vw,140px)}
+.straight .in{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(28px,5vw,80px)}
+.straight h2{font-size:clamp(34px,4.4vw,56px)}
+details{border-top:1px solid #d9d9de;padding:4px 0}details:last-child{border-bottom:1px solid #d9d9de}
+summary{cursor:pointer;font-size:20px;font-weight:600;letter-spacing:-.015em;padding:18px 36px 18px 0;list-style:none;position:relative}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";position:absolute;right:6px;top:50%;width:10px;height:10px;border:solid var(--soft);border-width:0 2px 2px 0;rotate:45deg;translate:0 -70%;transition:rotate .3s}
+details[open] summary::after{rotate:225deg;translate:0 -20%}
+details p{color:var(--soft);padding-bottom:20px;max-width:38em}
+@media(max-width:760px){.straight .in{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="straight"><div class="in">
+  <h2>What to know before you trust it.</h2>
+  <div>
+    <details open><summary>What can it miss?</summary><p>A formula that is wrong the same way in every row. It finds cells that disagree with the cells around them, so if the whole column is wrong together, nothing stands out. A clean result is a good sign, not proof.</p></details>
+    <details><summary>Will it flag things that are fine?</summary><p>Yes. In our test about one in four &#8220;likely wrong&#8221; flags turned out to be fine, usually an override somebody meant. Set it aside with one click and it stays off the list on that device unless the cell changes.</p></details>
+    <details><summary>Does it change my file?</summary><p>Never the original. You approve fixes one at a time and it writes them into a copy. That works for .xlsx and .xlsm files. For the older .xls format, save it as .xlsx first. Open the copy in Excel and click Enable Editing so the totals update.</p></details>
+    <details><summary>Does Watch run by itself?</summary><p>Not yet. You bring the file back when you want it checked, and it compares against last time. The list of formulas is kept in your browser on that device, so clearing the browser clears it.</p></details>
+    <details><summary>How well tested is it?</summary><p>The numbers are <a href="#results">above</a>. The test workbooks are from around 2001, so newer Excel features are less proven. We also changed cells in 220 modern workbooks and compared every other cell before and after. None had moved.</p></details>
+  </div>
+</div></section>
+
+<style>
+.end{position:relative;overflow:hidden;text-align:center;background:var(--ground)}
+.end .in{position:relative;z-index:1;padding-block:clamp(90px,12vw,160px) 0;display:flex;flex-direction:column;align-items:center;gap:28px}
+.end h2{font-size:clamp(46px,8.6vw,122px)}
+.end img{width:100%;height:clamp(260px,46vw,640px);object-fit:cover;object-position:50% 50%;margin-top:-2vw;-webkit-mask:linear-gradient(transparent,#000 45%,#000 80%,transparent);mask:linear-gradient(transparent,#000 45%,#000 80%,transparent)}
+footer{background:var(--ground);padding:26px 0 40px;font-size:14px;color:var(--soft)}
+footer .in{display:flex;flex-wrap:wrap;gap:10px 28px;justify-content:space-between}
+footer p{max-width:46em}footer a{display:inline-block;padding:6px 0}
+</style>
+<section class="end"><div class="in"><h2>Go find yours.</h2><a class="btn" href="app.html">Check a spreadsheet</a></div><img loading="lazy" decoding="async" src="seq/083.jpg" alt="The field of cells again, all white, with the corrected cell back in its place"></section>
+<footer><div class="in"><p>Every number in the pictures and the film comes from an invented example workbook. Cross-Check is independent and is not affiliated with Microsoft or Google. Excel and Google Sheets belong to their owners.</p><span><a href="app.html">Open the app</a> &nbsp; <a href="#film">Film</a> &nbsp; <a href="#pricing">Pricing</a></span></div></footer>
+
+<script>
+{
+const root=document.documentElement,$=i=>document.getElementById(i),calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),ss=(x,a,b)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
+const phone=root.classList.contains('phone'),stage=$('stage'),pin=stage.firstElementChild;
+if(calm)root.classList.add('still');
+else if(phone){
+  // ---- phone opening: a 60 frames a second film that loops on its own. No scroll listeners at all.
+  const v=$('open'),beats=[['b1',.6,2.7],['b2',3.3,5.4],['b3',6.1,9]];
+  v.muted=true;v.src='open.mp4';
+  const say=()=>{const t=v.currentTime;for(const [id,a,b] of beats)$(id).classList.toggle('on',t>=a&&t<b)};
+  v.addEventListener('timeupdate',say);
+  // low power mode can refuse to start a film by itself: show the lifted cell, and a tap plays it
+  const go=()=>{const p=v.play();if(p)p.catch(()=>{if(!v.poster){v.poster='img/open.jpg';$('b2').classList.add('on')}})};
+  v.addEventListener('click',go);
+  const eye=new IntersectionObserver(L=>{L[L.length-1].isIntersecting?go():v.pause()},{threshold:.05});eye.observe(v);
+}else{
+// ---- desktop: rendered frames drawn by scroll position, unpacked ahead of time near the current frame
+const N=84,keep=8,cv=$('cv'),cx=cv.getContext('2d');
+let cur=0,want=0,raf=0,last=0,shown=-1,way=1,travel=1,lastP=-1;
+const files=[],ready=new Map(),busy=new Set();
+const beats=[[$('b0'),-2,-1,.07,.15],[$('b1'),.15,.21,.31,.37],[$('b2'),.41,.48,.62,.68],[$('b3'),.80,.87,2,3]];
+const unpack=i=>{if(!files[i]||ready.has(i)||busy.has(i))return;busy.add(i);
+  createImageBitmap(files[i]).then(b=>{busy.delete(i);if(i%keep&&Math.abs(i-cur)>18)return b.close();ready.set(i,b);if(Math.abs(i-cur)<Math.abs(shown-cur)||shown<0)draw()},()=>busy.delete(i))};
+const around=()=>{const c=Math.round(cur);for(let d=0;d<=9;d++){const f=c+d*way,g=c-d*way;if(f>=0&&f<N)unpack(f);if(d<4&&g>=0&&g<N)unpack(g)}
+  for(const [i,b] of ready)if(i%keep&&Math.abs(i-c)>16&&i!==shown){b.close();ready.delete(i)}};
+const draw=()=>{const c=Math.round(cur);let best=-1;for(let d=0;d<N&&best<0;d++){if(ready.has(c-d))best=c-d;else if(ready.has(c+d))best=c+d}
+  if(best<0||best===shown)return;shown=best;const im=ready.get(best),W=cv.width,H=cv.height,s=Math.max(W/im.width,H/im.height),w=im.width*s,h=im.height*s;cx.drawImage(im,(W-w)/2,(H-h)/2,w,h)};
+const size=()=>{travel=Math.max(1,stage.offsetHeight-pin.offsetHeight);const r=Math.min(devicePixelRatio||1,2);cv.width=Math.round(cv.clientWidth*r);cv.height=Math.round(cv.clientHeight*r);shown=-1;draw()};
+const step=t=>{const dt=Math.min(50,t-(last||t-16));last=t;const d=want-cur;if(d)way=d>0?1:-1;
+  cur+=d*(1-Math.exp(-dt/75));if(Math.abs(want-cur)<.02)cur=want;draw();around();
+  if(cur!==want)raf=requestAnimationFrame(step);else{raf=0;last=0}};
+const seen=new Set();
+const onScroll=()=>{const p=clamp(scrollY/travel);
+  if(p!==lastP){lastP=p;want=clamp((p-.03)/.9)*(N-1);if(!raf)raf=requestAnimationFrame(step);
+    for(const b of beats){const [e,a,z,c,d]=b,on=ss(p,a,z),off=ss(p,c,d),o=on*(1-off);if(b.o===o)continue;b.o=o;e.style.opacity=o;e.style.transform=`translate3d(0,${(off*-40+(1-on)*40).toFixed(1)}px,0)`;e.style.visibility=o<.01?'hidden':'visible'}}
+  for(const t of seen){const r=t.getBoundingClientRect();t.style.setProperty('--k',(1-ss(innerHeight-r.top,innerHeight*.05,innerHeight*.72)).toFixed(3))}};
+root.classList.add('js');
+const io=new IntersectionObserver(L=>{for(const e of L)e.isIntersecting?seen.add(e.target):seen.delete(e.target);onScroll()},{rootMargin:'20% 0px'});
+for(const t of document.querySelectorAll('[data-tilt]'))io.observe(t);
+// coarse frames first so the scene moves early, then the ones between
+const order=[],got=new Set();for(const q of [keep,4,2,1])for(let i=0;i<N;i+=q)if(!got.has(i)){got.add(i);order.push(i)}
+let k=0;const next=async()=>{while(k<order.length){const i=order[k++];try{const r=await fetch('seq/'+String(i).padStart(3,'0')+'.jpg');if(!r.ok)continue;files[i]=await r.blob();if(i%keep===0||Math.abs(i-cur)<10)unpack(i)}catch(e){}}};
+for(let j=0;j<6;j++)next();
+const ro=new ResizeObserver(()=>{size();onScroll()});ro.observe(pin);ro.observe(stage);
+addEventListener('scroll',onScroll,{passive:true});onScroll();
+}
+// ---- film
+const v=$('vid'),pb=$('play');
+pb.addEventListener('click',()=>{v.controls=true;pb.hidden=true;pb.style.display='none';const p=v.play();if(p)p.catch(()=>{pb.style.display=''})});
+v.addEventListener('ended',()=>{v.controls=false;v.load();pb.hidden=false;pb.style.display=''});
+}
+</script>
+</body>
+</html>
