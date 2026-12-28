@@ -42,6 +42,7 @@ a{color:inherit}
 <style>
 .nav{position:sticky;top:0;z-index:20;background:rgba(245,245,247,.78);backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px)}
 .nav .in{display:flex;align-items:center;gap:28px;min-height:56px}
+.nav b,.nav .btn{white-space:nowrap}
 .nav b{font-weight:600;font-size:19px;letter-spacing:-.02em;margin-right:auto}
 .nav a{text-decoration:none;font-size:14px;padding:12px 0}
 .nav a:not(.btn):hover{text-decoration:underline;text-underline-offset:4px}
@@ -65,22 +66,31 @@ a{color:inherit}
 .beat.side small{display:block;font-size:17px;font-weight:400;letter-spacing:-.005em;line-height:1.42;color:var(--soft);margin-top:7px}
 .beat code{font-family:var(--mono);font-size:.92em;letter-spacing:-.02em}
 .js .beat:not(.first){opacity:0}
-.open,.more{display:none}
-.phone .stage{height:auto;margin-top:0;padding-bottom:24px}
-/* after the film ends: rests at the bottom of the screen, then settles under the caption as the page moves up */
-.phone .more{display:flex;align-items:center;justify-content:center;gap:10px;width:max-content;min-height:50px;margin:12px auto 0;padding:0 22px 0 24px;border-radius:999px;position:sticky;bottom:calc(18px + env(safe-area-inset-bottom,0px));z-index:5;background:var(--ink);color:#fff;font-weight:500;text-decoration:none;box-shadow:0 10px 30px rgba(20,20,40,.28);opacity:0;visibility:hidden;translate:0 14px;transition:opacity .5s ease,translate .6s var(--ease),visibility 0s .5s}
-.phone .more.on{opacity:1;visibility:visible;translate:none;transition-delay:0s}
-.more svg{width:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.more.on svg{animation:nod 1.5s ease-in-out .7s 4}
-@keyframes nod{50%{transform:translateY(4px)}}
+.open{display:none}
+.phone .stage{height:auto;margin-top:0}
 .phone .pin{position:relative;height:auto;overflow:hidden}
 .phone .pin canvas,.phone .pin .poster{display:none}
-.phone .beat.first{position:relative;z-index:1;padding:44px 22px 0}
-.phone .open{display:block;width:102.5vw;max-width:none;margin:-6vw 0 0 -1.25vw;aspect-ratio:8/9;object-fit:cover;background:var(--ground)}
-.phone .says3{position:relative;height:190px;margin-top:-34px}
-.phone .beat.side{padding:0 22px;top:0;bottom:auto;will-change:auto;opacity:0;transition:opacity .5s ease}
-.phone .beat.side.on{opacity:1}
-.phone .beat.side p{background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 8px 24px rgba(20,20,40,.09);width:100%;max-width:none}
+/* headline, film and captions share the first screen, clear of the browser's own bar at the bottom */
+.phone .beat.first{position:relative;z-index:1;padding:26px 16px 0;gap:12px}
+.phone .beat h1{font-size:clamp(36px,11vw,58px)}
+.phone .beat .lead{font-size:17px;line-height:1.35}
+.phone .beat .acts{flex-wrap:nowrap;gap:8px;margin-top:2px}
+.phone .beat .acts .btn{min-height:46px;padding:0 18px;font-size:16px;white-space:nowrap}
+.phone .open{display:block;width:102.5vw;max-width:none;margin:-1vw 0 0 -1.25vw;aspect-ratio:8/9;object-fit:cover;background:var(--ground)}
+.phone .says3{position:relative;height:54vw;margin-top:-54vw}
+.phone .beat.side{padding:0 16px;top:0;bottom:auto;will-change:auto;opacity:0;visibility:hidden;transition:opacity .4s ease,visibility 0s .4s}
+.phone .beat.side.on{opacity:1;visibility:visible;transition-delay:0s}
+.phone .beat.side p{background:#fff;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 10px 30px rgba(20,20,40,.16);width:100%;max-width:none;padding:14px 20px 15px;border-radius:20px;font-size:21px}
+.phone .beat.side small{font-size:16px;line-height:1.35;margin-top:3px}
+.more{display:none}
+.phone .more{display:flex;align-items:center;justify-content:center;gap:10px;min-height:46px;margin-top:11px;border-radius:999px;background:var(--ink);color:#fff;font-size:17px;font-weight:500;letter-spacing:0;text-decoration:none}
+.phone .b3end small{display:none}.phone .beat:not(.b3end) .more{display:none}
+.more svg{width:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.b3end .more{animation:come .5s var(--ease)}.b3end .more svg{animation:nod 1.5s ease-in-out .7s 4}
+@keyframes come{from{opacity:0;transform:translateY(8px)}}@keyframes nod{50%{transform:translateY(4px)}}
+.only{display:none}.phone .only{display:inline}.phone .wide{display:none}
+@media(max-width:380px){.nav .in{gap:16px}}
+@media(max-height:600px){.phone .beat.first{padding-top:14px;gap:10px}.phone .beat .lead{display:none}.phone .beat h1{font-size:34px}}
 .phone .slab img{transform:none;will-change:auto;box-shadow:0 14px 34px -10px rgba(25,25,50,.25)}
 .still .stage{height:auto}.still .pin{position:relative}.still .beat.side{display:none}
 @media(max-width:600px){.beat.side p{max-width:none}}
@@ -94,12 +104,11 @@ a{color:inherit}
       <p class="lead">Cross-Check finds it, shows you why, and hands you the fix.</p>
       <div class="acts"><a class="btn" href="app.html">Check a spreadsheet</a><a class="btn line" href="#film">Watch the film</a></div>
     </div>
-    <video class="open" id="open" muted playsinline preload="auto" aria-hidden="true"></video>
-    <div class="says3"><div class="beat side" id="b1"><p>It reads every formula on every sheet.<small>Each one is compared with its neighbors, because a column of formulas should agree with itself.</small></p></div>
-    <div class="beat side" id="b2"><p>There it is. $1,250.00.<small>Somebody typed a number over a formula. It looks fine, and it will never update again.</small></p></div>
-    <div class="beat side" id="b3"><p>Now it is right. <code>=C7*D7</code><small>You get the exact formula to paste back in. The job was $180 short on labor.</small></p></div></div>
+    <video class="open" id="open" muted playsinline preload="auto" poster="img/open-first.jpg?ec0cd98c" aria-hidden="true"></video>
+    <div class="says3"><div class="beat side" id="b1"><p><span class="wide">It reads every formula on every sheet.</span><span class="only">It reads every formula.</span><small><span class="wide">Each one is compared with its neighbors, because a column of formulas should agree with itself.</span><span class="only">Each one is compared with its neighbors.</span></small></p></div>
+    <div class="beat side" id="b2"><p>There it is. $1,250.00.<small><span class="wide">Somebody typed a number over a formula. It looks fine, and it will never update again.</span><span class="only">Somebody typed a number over a formula.</span></small></p></div>
+    <div class="beat side" id="b3"><p>Now it is right. <code>=C7*D7</code><small><span class="wide">You get the exact formula to paste back in. The job was $180 short on labor.</span><span class="only">The job was $180 short on labor.</span></small><a class="more" id="more" href="#film">Keep scrolling<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9"/></svg></a></p></div></div>
   </div>
-  <a class="more" id="more" href="#film">Keep scrolling<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v11M3.5 9 8 13.5 12.5 9"/></svg></a>
 </header>
 
 <style>
@@ -295,16 +304,16 @@ const phone=root.classList.contains('phone'),stage=$('stage'),pin=stage.firstEle
 if(calm)root.classList.add('still');
 else if(phone){
   // ---- phone opening: a 60 frames a second film that plays once, holds on the corrected cell, then asks for the scroll. No scroll listeners at all.
-  const v=$('open'),beats=[['b1',.6,2.7],['b2',3.3,5.4],['b3',6.1,99]],more=$('more');let done=false;
-  v.muted=true;v.src='open.mp4';
+  const v=$('open'),beats=[['b1',.9,4.3],['b2',5.4,8.3],['b3',9.3,99]],more=$('more');let done=false;
+  v.muted=true;v.src='open.mp4?ec0cd98c';
   const say=()=>{const t=v.currentTime;for(const [id,a,b] of beats)$(id).classList.toggle('on',t>=a&&t<b)};
   v.addEventListener('timeupdate',say);
   // low power mode can refuse to start a film by itself: show the lifted cell, and a tap plays it
-  const go=()=>{const p=v.play();if(p)p.catch(()=>{if(!v.poster){v.poster='img/open.jpg';$('b2').classList.add('on');more.classList.add('on')}})};
+  const go=()=>{if(!v.currentTime)$('b2').classList.remove('on','b3end');const p=v.play();if(p)p.catch(e=>{if(e.name!=='NotAllowedError')return;v.poster='img/open.jpg?ec0cd98c';$('b2').firstElementChild.append(more);$('b2').classList.add('on','b3end')})};
   v.addEventListener('click',()=>{if(!done)go()});
-  v.addEventListener('ended',()=>{done=true;say();more.classList.add('on')});
+  v.addEventListener('ended',()=>{done=true;say();$('b3').firstElementChild.append(more);$('b3').classList.add('b3end')});
   more.addEventListener('click',e=>{e.preventDefault();$('film').scrollIntoView({behavior:'smooth'})});
-  const eye=new IntersectionObserver(L=>{L[L.length-1].isIntersecting?done||go():v.pause()},{threshold:.05});eye.observe(v);
+  const eye=new IntersectionObserver(L=>{L[L.length-1].isIntersecting?done||go():v.pause()},{threshold:.35});eye.observe(v);
 }else{
 // ---- desktop: rendered frames drawn by scroll position, unpacked ahead of time near the current frame
 const N=84,keep=8,cv=$('cv'),cx=cv.getContext('2d');
