@@ -7,8 +7,8 @@
 <meta name="description" content="Finds the wrong cell in your spreadsheet, shows you why, and hands you the fix.">
 <meta property="og:title" content="Cross-Check">
 <meta property="og:description" content="Finds the wrong cell in your spreadsheet, shows you why, and hands you the fix.">
-<meta property="og:image" content="https://jvaughan007.github.io/cross-check/img/share.jpg">
-<meta property="og:url" content="https://jvaughan007.github.io/cross-check/">
+<meta property="og:image" content="https://cross-check-vert.vercel.app/img/share.jpg">
+<meta property="og:url" content="https://cross-check-vert.vercel.app/">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d1d1f'/%3E%3Crect x='7' y='11' width='18' height='10' rx='3' fill='%23e0101f'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&family=JetBrains+Mono:wght@500&display=swap">
@@ -263,7 +263,7 @@ details p{color:var(--soft);padding-bottom:20px;max-width:38em}
     <details open><summary>What can it miss?</summary><p>A formula that is wrong the same way in every row. It finds cells that disagree with the cells around them, so if the whole column is wrong together, nothing stands out. A clean result is a good sign, not proof.</p></details>
     <details><summary>Will it flag things that are fine?</summary><p>Yes. In our test about one in four &#8220;likely wrong&#8221; flags turned out to be fine, usually an override somebody meant. Set it aside with one click and it stays off the list on that device unless the cell changes.</p></details>
     <details><summary>Does it change my file?</summary><p>Never the original. You approve fixes one at a time and it writes them into a copy. That works for .xlsx and .xlsm files. For the older .xls format, save it as .xlsx first. Open the copy in Excel and click Enable Editing so the totals update.</p></details>
-    <details><summary>Does Watch run by itself?</summary><p>Not yet. You bring the file back when you want it checked, and it compares against last time. The list of formulas is kept in your browser on that device, so clearing the browser clears it.</p></details>
+    <details><summary>Does Watch run by itself?</summary><p>Not yet. You bring the file back when you want it checked, and it compares against last time. The formulas and row names it compares are kept in your browser on that device, not sent anywhere. Stop watching or clear the browser to remove them.</p></details>
     <details><summary>How well tested is it?</summary><p>The numbers are <a href="#results">above</a>. The test workbooks are from around 2001, so newer Excel features are less proven. We also changed cells in 220 modern workbooks and compared every other cell before and after. None had moved.</p></details>
   </div>
 </div></section>

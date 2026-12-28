@@ -2,16 +2,16 @@
 
 One of the cells in your spreadsheet is wrong. Cross-Check finds it, shows you why, and hands you the fix.
 
-**[Website](https://jvaughan007.github.io/cross-check/)** · **[Open the app](https://jvaughan007.github.io/cross-check/app.html)**
+**[Website](https://cross-check-vert.vercel.app/)** · **[Open the app](https://cross-check-vert.vercel.app/app.html)**
 
-[![Cross-Check](img/share.jpg)](https://jvaughan007.github.io/cross-check/)
+[![Cross-Check](img/share.jpg)](https://cross-check-vert.vercel.app/)
 
 ## Try it in a minute
 
 1. Open the app. An example workbook with planted mistakes is already loaded.
 2. Click a red finding. You see the cell, its neighbors, and what gave it away.
 3. Approve the fix, then save a corrected copy. The original is never touched.
-4. Drop in your own `.xlsx`. It is read in your browser and is not uploaded anywhere.
+4. Drop in your own `.xlsx`. It is read in your browser and is not uploaded anywhere. If you choose to watch a file or set a cell aside, some row names and formulas are saved in that browser on that device.
 
 ## What it catches
 
